@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "privatebyte-data"
+version = "0.1.0"
+description = "Official zero-dependency Python SDK for the PrivateByte Data API — 56 platforms, 195 live structured JSON endpoints, Batch API (JSON & CSV), and AI agent tool adapters (OpenAI, LangChain, CrewAI)."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [{name = "PrivateByte", email = "support@privatebyte.com"}]
+keywords = ["privatebyte", "data-api", "web-scraping", "google-maps", "ats-jobs", "web-reader", "sec-edgar", "polymarket", "ai-agents", "langchain", "crewai", "openai"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP",
+]
+
+[project.urls]
+Homepage = "https://privatebyte.com/data"
+Documentation = "https://my.privatebyte.com/api/v1/data"
+Repository = "https://github.com/privatebyte-com/privatebyte-data-sdk"
+
+[tool.setuptools.packages.find]
+where = ["src"]
