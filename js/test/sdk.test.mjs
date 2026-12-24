@@ -135,3 +135,37 @@ test('OpenAI, Vercel AI, and LangChain tool adapters execute against client', as
   const lcOut = JSON.parse(await lc[0].func({ query: 'greenhouse' }));
   assert.equal(lcOut.total, 1);
 });
+
+test('PrivateByteData.trial() mints a 24h pbt_ key and runs owned endpoints cleanly', async () => {
+  const seen = [];
+  const client = await PrivateByteData.trial({
+    fetch: async (url, init) => {
+      seen.push({ url: String(url), method: init.method, auth: init.headers?.Authorization });
+      if (String(url).endsWith('/api/v1/data/trial-key')) {
+        return jsonRes({
+          api_key: 'pbt_test_instant_key_123456789012',
+          token_type: 'Bearer',
+          expires_in_seconds: 86400,
+          remaining_calls: 20,
+          total_calls: 20,
+          sample_limit_per_call: 10,
+          trial_endpoints_count: 128,
+          upgrade_url: 'https://my.privatebyte.com/data',
+          mcp_keyless_url: 'https://mcp.privatebyte.com/mcp',
+        }, 201);
+      }
+      return jsonRes({
+        request_id: 'trl_1',
+        endpoint: 'wikipedia/summary',
+        status: 'succeeded',
+        charged_usd: 0,
+        data: { records: [{ title: 'OpenAI' }] },
+      });
+    },
+  });
+  assert.equal(client.trialInfo?.remaining_calls, 20);
+  const res = await client.run('wikipedia/summary', { target: 'OpenAI' });
+  assert.equal(res.status, 'succeeded');
+  assert.equal(seen[0].url, 'https://my.privatebyte.com/api/v1/data/trial-key');
+  assert.equal(seen[1].auth, 'Bearer pbt_test_instant_key_123456789012');
+});

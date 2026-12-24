@@ -11,12 +11,16 @@ Official zero-dependency Python SDK for the **[PrivateByte Data API](https://pri
 pip install privatebyte-data
 ```
 
-## Quick Start
+## Quick Start (Zero Signup — 20 Free Calls / 24h)
 
 ```python
 from privatebyte_data import PrivateByteData, extract_records
 
-pb = PrivateByteData()  # reads PRIVATEBYTE_API_KEY env var
+# Instant 24h trial key (no account required — 20 free calls across 128 owned endpoints):
+pb = PrivateByteData.trial()
+
+# Or use your permanent key from https://my.privatebyte.com/data ($0.10 free starter credit):
+# pb = PrivateByteData()  # reads PRIVATEBYTE_API_KEY env var
 
 # 1. Google Maps enriched leads (emails, phones, socials, tech stack)
 leads = pb.google_maps.leads("dental clinics in Austin TX", limit=10)

@@ -96,6 +96,30 @@ class TestPrivateByteDataPythonSDK(unittest.TestCase):
         self.assertEqual(len(cr), 3)
         self.assertEqual(json.loads(cr[1]["run"](platform="ats_jobs", action="greenhouse", input={"target": "stripe"}))["status"], "succeeded")
 
+    def test_trial_classmethod(self) -> None:
+        seen = []
+
+        def transport(req, timeout):
+            seen.append((req.full_url, req.get_method(), dict(req.header_items())))
+            if req.full_url.endswith("/api/v1/data/trial-key"):
+                return (
+                    201,
+                    {"content-type": "application/json"},
+                    json.dumps({"api_key": "pbt_py_trial_12345678901234567890", "remaining_calls": 20, "total_calls": 20}).encode(),
+                )
+            return (
+                200,
+                {"content-type": "application/json"},
+                json.dumps({"request_id": "trl_py", "status": "succeeded", "charged_usd": 0, "data": {"records": [{"title": "OpenAI"}]}}).encode(),
+            )
+
+        client = PrivateByteData.trial(transport=transport)
+        self.assertEqual(client.trial_info["remaining_calls"], 20)
+        res = client.run("wikipedia/summary", {"target": "OpenAI"})
+        self.assertEqual(res["status"], "succeeded")
+        self.assertEqual(seen[0][0], "https://my.privatebyte.com/api/v1/data/trial-key")
+        self.assertEqual(seen[1][2]["Authorization"], "Bearer pbt_py_trial_12345678901234567890")
+
 
 if __name__ == "__main__":
     unittest.main()

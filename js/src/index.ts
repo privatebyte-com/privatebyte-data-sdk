@@ -87,6 +87,18 @@ export interface CatalogResponse {
   pricing: Record<string, unknown>;
 }
 
+export interface TrialKeyResponse {
+  api_key: string;
+  token_type: 'Bearer';
+  expires_in_seconds: number;
+  remaining_calls: number;
+  total_calls: number;
+  sample_limit_per_call: number;
+  trial_endpoints_count: number;
+  upgrade_url: string;
+  mcp_keyless_url: string;
+}
+
 export interface UsageSummaryResponse {
   balanceMicros: number;
   balanceUsd: number;
@@ -172,26 +184,64 @@ export class PrivateByteData {
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
   private readonly fetchImpl: typeof globalThis.fetch;
+  readonly trialInfo?: TrialKeyResponse;
 
-  constructor(options: PrivateByteDataOptions = {}) {
+  constructor(options: PrivateByteDataOptions & { trialInfo?: TrialKeyResponse } = {}) {
     const envKey = typeof process !== 'undefined' ? process.env?.PRIVATEBYTE_API_KEY : undefined;
     this.apiKey = (options.apiKey ?? envKey ?? '').trim();
     this.baseUrl = (options.baseUrl ?? 'https://my.privatebyte.com').replace(/\/+$/, '');
     this.timeoutMs = options.timeoutMs ?? 75_000;
     this.maxRetries = Math.max(0, options.maxRetries ?? 2);
     this.fetchImpl = options.fetch ?? globalThis.fetch;
+    this.trialInfo = options.trialInfo;
+  }
+
+  /**
+   * Mint an instant 24-hour temporary trial key (`pbt_...`, 20 free calls across 128 owned endpoints, zero signup)
+   * and return a ready-to-use `PrivateByteData` client.
+   */
+  static async trial(options: Omit<PrivateByteDataOptions, 'apiKey'> = {}): Promise<PrivateByteData> {
+    const baseUrl = (options.baseUrl ?? 'https://my.privatebyte.com').replace(/\/+$/, '');
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    const res = await fetchImpl(`${baseUrl}/api/v1/data/trial-key`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'User-Agent': '@privatebyte/data/0.2.0' },
+    });
+    const text = await res.text();
+    let payload: Record<string, unknown> | undefined;
+    try {
+      payload = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      // non-JSON
+    }
+    if (!res.ok || !payload || typeof payload.api_key !== 'string') {
+      const errObj = payload?.error as Record<string, unknown> | string | undefined;
+      const code =
+        typeof errObj === 'string'
+          ? errObj
+          : typeof errObj?.code === 'string'
+            ? errObj.code
+            : `http_${res.status}`;
+      throw new PrivateByteDataError(`Failed to mint PrivateByte trial key (${res.status} ${code})`, {
+        status: res.status,
+        code,
+        details: payload,
+      });
+    }
+    const trialInfo = payload as unknown as TrialKeyResponse;
+    return new PrivateByteData({ ...options, apiKey: trialInfo.api_key, trialInfo });
   }
 
   private authHeaders(extra?: Record<string, string>): Record<string, string> {
     if (!this.apiKey) {
       throw new PrivateByteDataError(
-        'Missing PrivateByte API key. Pass { apiKey } or set PRIVATEBYTE_API_KEY (create a key at https://my.privatebyte.com/data).',
+        'Missing PrivateByte API key. Pass { apiKey }, set PRIVATEBYTE_API_KEY, or call await PrivateByteData.trial() for 20 free calls without signup.',
         { status: 401, code: 'missing_api_key' },
       );
     }
     return {
       Authorization: `Bearer ${this.apiKey}`,
-      'User-Agent': '@privatebyte/data/0.1.0',
+      'User-Agent': '@privatebyte/data/0.2.0',
       ...extra,
     };
   }
@@ -247,7 +297,13 @@ export class PrivateByteData {
           } catch {
             // non-JSON error body
           }
-          const code = typeof payload?.error === 'string' ? payload.error : `http_${res.status}`;
+          const errVal = payload?.error as Record<string, unknown> | string | undefined;
+          const code =
+            typeof errVal === 'string'
+              ? errVal
+              : typeof errVal?.code === 'string'
+                ? errVal.code
+                : `http_${res.status}`;
           const reqId = typeof payload?.request_id === 'string' ? payload.request_id : undefined;
           throw new PrivateByteDataError(
             `PrivateByte Data API error (${res.status} ${code})${text && !payload ? `: ${text.slice(0, 180)}` : ''}`,

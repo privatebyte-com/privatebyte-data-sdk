@@ -221,22 +221,48 @@ class PrivateByteData:
         timeout: float = 75.0,
         max_retries: int = 2,
         transport: Optional[Callable[[urllib.request.Request, float], Tuple[int, Dict[str, str], bytes]]] = None,
+        trial_info: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.api_key = (api_key or os.environ.get("PRIVATEBYTE_API_KEY") or "").strip()
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max(0, max_retries)
         self._transport = transport
+        self.trial_info = trial_info
 
         self.web_reader = WebReaderAPI(self)
         self.google_maps = GoogleMapsAPI(self)
         self.ats_jobs = AtsJobsAPI(self)
         self.google_play = GooglePlayAPI(self)
 
+    @classmethod
+    def trial(
+        cls,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        timeout: float = 75.0,
+        max_retries: int = 2,
+        transport: Optional[Callable[[urllib.request.Request, float], Tuple[int, Dict[str, str], bytes]]] = None,
+    ) -> "PrivateByteData":
+        """Mint an instant 24h temporary trial key (`pbt_...`, 20 free calls across 128 owned endpoints, zero signup)."""
+        probe = cls(api_key="", base_url=base_url, timeout=timeout, max_retries=max_retries, transport=transport)
+        _, _, raw = probe._send(
+            "POST",
+            "/api/v1/data/trial-key",
+            headers={"Accept": "application/json", "User-Agent": f"privatebyte-data-python/{SDK_VERSION}"},
+            body=b"{}",
+            retryable=False,
+        )
+        info = json.loads(raw.decode("utf-8"))
+        api_key = info.get("api_key") if isinstance(info, dict) else None
+        if not isinstance(api_key, str) or not api_key:
+            raise PrivateByteDataError("Trial key response missing api_key", status=502, code="invalid_trial_response", details=info)
+        return cls(api_key, base_url=base_url, timeout=timeout, max_retries=max_retries, transport=transport, trial_info=info)
+
     def _auth_headers(self, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
         if not self.api_key:
             raise PrivateByteDataError(
-                "Missing PrivateByte API key. Pass api_key=... or set PRIVATEBYTE_API_KEY (create one at https://my.privatebyte.com/data).",
+                "Missing PrivateByte API key. Pass api_key=..., set PRIVATEBYTE_API_KEY, or call PrivateByteData.trial() for 20 free calls without signup.",
                 status=401,
                 code="missing_api_key",
             )
@@ -299,7 +325,13 @@ class PrivateByteData:
                     payload = json.loads(text)
                 except Exception:
                     pass
-                code = payload.get("error") if isinstance(payload, dict) and isinstance(payload.get("error"), str) else f"http_{status}"
+                err_val = payload.get("error") if isinstance(payload, dict) else None
+                if isinstance(err_val, str):
+                    code = err_val
+                elif isinstance(err_val, dict) and isinstance(err_val.get("code"), str):
+                    code = err_val["code"]
+                else:
+                    code = f"http_{status}"
                 req_id = payload.get("request_id") if isinstance(payload, dict) and isinstance(payload.get("request_id"), str) else None
                 raise PrivateByteDataError(
                     f"PrivateByte Data API error ({status} {code})",

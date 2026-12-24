@@ -1,7 +1,7 @@
 {
   "name": "@privatebyte/data",
-  "version": "0.1.0",
-  "description": "Official TypeScript & JavaScript SDK for the PrivateByte Data API — 56 platforms, 195 live structured JSON endpoints, Batch API (JSON & CSV), and AI agent tool adapters (OpenAI, Vercel AI SDK, LangChain).",
+  "version": "0.2.0",
+  "description": "Official TypeScript & JavaScript SDK for the PrivateByte Data API — 57 platforms, 206 live structured JSON endpoints, instant zero-signup trial(), Batch API (JSON & CSV), and AI agent tool adapters (OpenAI, Vercel AI SDK, LangChain).",
   "keywords": [
     "privatebyte",
     "data-api",
@@ -22,7 +22,7 @@
   "homepage": "https://privatebyte.com/data",
   "repository": {
     "type": "git",
-    "url": "https://github.com/privatebyte-com/privatebyte-data-sdk.git"
+    "url": "git+https://github.com/privatebyte-com/privatebyte-data-sdk.git"
   },
   "type": "module",
   "main": "./dist/cjs/index.cjs",
